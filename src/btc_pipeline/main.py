@@ -1,17 +1,27 @@
 import logging
 import sys
+from datetime import UTC, datetime
 
 from btc_pipeline.config import Settings, get_settings
+from btc_pipeline.extract.common import write_raw_partition
+from btc_pipeline.extract.fear_greed import fetch_fear_greed
+from btc_pipeline.extract.prices import fetch_prices
 from btc_pipeline.logging_config import setup_logging
 
 logger = logging.getLogger(__name__)
 
 
 def run(settings: Settings) -> None:
-    """Run all pipeline steps in order. We add real steps in the next stages."""
+    """Run all pipeline steps in order."""
+    # Always use UTC: GitHub Actions servers and crypto daily candles use it too.
+    ingestion_date = datetime.now(UTC).date()
+    timeout = settings.request_timeout_seconds
 
-    settings.raw_dir.mkdir(parents=True, exist_ok=True)
-    logger.info("Raw data folder ready: %s", settings.raw_dir)
+    prices = fetch_prices(settings.btc_ticker, settings.start_date, timeout)
+    write_raw_partition(prices, settings.raw_dir, "btc_prices", ingestion_date)
+
+    fear_greed = fetch_fear_greed(timeout)
+    write_raw_partition(fear_greed, settings.raw_dir, "fear_greed", ingestion_date)
 
 
 def main() -> int:
